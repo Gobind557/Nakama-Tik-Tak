@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.DS_Store
+Thumbs.db
+.env
+.env.local
+frontend/.env
+frontend/.env.local
+backend/build/
+backend/.tsbuildinfo
+frontend/.vite/
+frontend/node_modules/
+backend/node_modules/
+
