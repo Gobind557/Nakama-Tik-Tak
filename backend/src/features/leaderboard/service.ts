@@ -18,7 +18,7 @@ export function ensureLeaderboard(logger: nkruntime.Logger, nk: nkruntime.Nakama
   }
 }
 
-export function recordWin(
+export function recordLeaderboardScore(
   nk: nkruntime.Nakama,
   player: { userId: string; username: string },
   score: number,
@@ -54,4 +54,3 @@ export function listLeaderboard(nk: nkruntime.Nakama, limit = 10): LeaderboardRo
     };
   });
 }
-

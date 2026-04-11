@@ -1,15 +1,16 @@
 import { GAME_CONFIG } from "@core/config";
-import { snapshotState } from "@features/match/engine";
 import {
-  assignPlayer,
+  buildMatchLabel,
+  canJoinMatch,
   connectedPlayerCount,
-  createInitialState,
-  handleMove,
-  markDisconnected,
-  maybeStartGame,
+  initializeMatch,
+  processMatchMessage,
+  registerDisconnectedPlayers,
+  registerJoinedPlayers,
   resolveForfeit,
+  snapshotState,
   type MatchState,
-} from "@features/match/engine";
+} from "@features/match/service";
 
 function broadcastState(dispatcher: nkruntime.MatchDispatcher, state: MatchState) {
   dispatcher.broadcastMessage(
@@ -21,127 +22,107 @@ function broadcastState(dispatcher: nkruntime.MatchDispatcher, state: MatchState
   );
 }
 
-export const matchInit: nkruntime.MatchInitFunction<MatchState> = (ctx) => {
-  const state = createInitialState(ctx.matchId);
-  return {
-    state,
-    tickRate: 5,
-    label: JSON.stringify(GAME_CONFIG.matchLabelOpen),
-  };
-};
+export function matchInit(ctx: nkruntime.MatchInitContext): nkruntime.MatchInitResult<MatchState> {
+  return initializeMatch(ctx.matchId);
+}
 
-export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = (
-  _ctx,
-  _logger,
-  _nk,
-  _dispatcher,
-  _tick,
-  state,
-  presence,
-) => {
-  const alreadyJoined =
-    state.players.X?.userId === presence.userId || state.players.O?.userId === presence.userId;
+export function matchJoinAttempt(
+  _ctx: nkruntime.MatchJoinAttemptContext,
+  _logger: nkruntime.Logger,
+  _nk: nkruntime.Nakama,
+  _dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+  presence: readonly nkruntime.Presence[],
+) {
+  const decision = canJoinMatch(state, presence);
+  return { state, ...decision };
+}
 
-  if (alreadyJoined) {
-    return { state, accept: true };
-  }
-
-  if (connectedPlayerCount(state) >= 2) {
-    return {
-      state,
-      accept: false,
-      rejectMessage: "Match is already full.",
-    };
-  }
-
-  return { state, accept: true };
-};
-
-export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = (
-  _ctx,
-  _logger,
-  _nk,
-  dispatcher,
-  _tick,
-  state,
-  presences,
-) => {
-  for (const presence of presences) {
-    assignPlayer(state, presence);
-  }
-
-  maybeStartGame(state);
-  if (connectedPlayerCount(state) >= 2) {
-    dispatcher.matchLabelUpdate(JSON.stringify({ open: 0, mode: GAME_CONFIG.matchName }));
-  }
+export function matchJoin(
+  _ctx: nkruntime.MatchJoinContext,
+  _logger: nkruntime.Logger,
+  _nk: nkruntime.Nakama,
+  dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+  presences: readonly nkruntime.Presence[],
+) {
+  registerJoinedPlayers(state, presences);
+  dispatcher.matchLabelUpdate(buildMatchLabel(state));
   broadcastState(dispatcher, state);
   return { state };
-};
+}
 
-export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = (
-  _ctx,
-  _logger,
-  nk,
-  dispatcher,
-  _tick,
-  state,
-  presences,
-) => {
-  markDisconnected(state, presences);
-  resolveForfeit(nk, state);
-  broadcastState(dispatcher, state);
-  return { state };
-};
+export function matchLeave(
+  _ctx: nkruntime.MatchLeaveContext,
+  _logger: nkruntime.Logger,
+  nk: nkruntime.Nakama,
+  dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+  presences: readonly nkruntime.Presence[],
+) {
+  registerDisconnectedPlayers(state, presences);
+  const nextState = resolveForfeit(nk, state);
+  dispatcher.matchLabelUpdate(buildMatchLabel(nextState));
+  broadcastState(dispatcher, nextState);
+  return { state: nextState };
+}
 
-export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = (
-  _ctx,
-  logger,
-  nk,
-  dispatcher,
-  _tick,
-  state,
-  messages,
-) => {
+export function matchLoop(
+  _ctx: nkruntime.MatchLoopContext,
+  logger: nkruntime.Logger,
+  nk: nkruntime.Nakama,
+  dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+  messages: readonly nkruntime.MatchMessage[],
+) {
   if (connectedPlayerCount(state) === 0) {
     return { state: null };
   }
 
   let shouldBroadcast = false;
+  let nextState = state;
 
   for (const message of messages) {
-    const result = handleMove(nk, state, message);
+    const result = processMatchMessage(nk, nextState, message);
     if (!result.accepted && result.reason) {
       logger.debug("Rejected move from %s: %s", message.sender.userId, result.reason);
     }
-    shouldBroadcast = shouldBroadcast || result.accepted || Boolean(result.reason);
+    nextState = result.state;
+    shouldBroadcast = shouldBroadcast || result.broadcast;
   }
 
   if (shouldBroadcast) {
-    broadcastState(dispatcher, state);
+    dispatcher.matchLabelUpdate(buildMatchLabel(nextState));
+    broadcastState(dispatcher, nextState);
   }
 
-  return { state };
-};
+  return { state: nextState };
+}
 
-export const matchTerminate: nkruntime.MatchTerminateFunction<MatchState> = (
-  _ctx,
-  _logger,
-  _nk,
-  dispatcher,
-  _tick,
-  state,
-) => {
+export function matchTerminate(
+  _ctx: nkruntime.MatchTerminateContext,
+  _logger: nkruntime.Logger,
+  _nk: nkruntime.Nakama,
+  dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+) {
   broadcastState(dispatcher, state);
   return { state: null };
-};
+}
 
-export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = (
-  _ctx,
-  _logger,
-  _nk,
-  _dispatcher,
-  _tick,
-  state,
-  data,
-) => ({ state, data });
-
+export function matchSignal(
+  _ctx: nkruntime.MatchSignalContext,
+  _logger: nkruntime.Logger,
+  _nk: nkruntime.Nakama,
+  _dispatcher: nkruntime.MatchDispatcher,
+  _tick: number,
+  state: MatchState,
+  data: unknown,
+) {
+  return { state, data };
+}

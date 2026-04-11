@@ -33,6 +33,7 @@ export interface MatchSnapshot {
 export interface MovePayload {
   requestId: string;
   position: number;
+  expectedVersion?: number;
 }
 
 export interface MatchMessageEnvelope<T> {
@@ -59,4 +60,3 @@ export interface LeaderboardRow {
   losses: number;
   draws: number;
 }
-

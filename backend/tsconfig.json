@@ -5,8 +5,8 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2020"],
     "strict": true,
-    "ignoreDeprecations": "6.0",
     "skipLibCheck": true,
+    "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
       "@core/*": ["src/core/*"],

@@ -8,7 +8,7 @@ import { GlassPanel } from "@shared/components/GlassPanel";
 export function LeaderboardPage() {
   const navigate = useNavigate();
   const { user } = useSessionStore();
-  const { rows, stats, refresh } = useLeaderboardStore();
+  const { rows, stats, refresh, isLoading } = useLeaderboardStore();
 
   useEffect(() => {
     void refresh();
@@ -31,7 +31,7 @@ export function LeaderboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <LeaderboardTable rows={rows} currentUserId={user?.userId} />
+        <LeaderboardTable rows={rows} currentUserId={user?.userId} isLoading={isLoading} />
         <GlassPanel className="space-y-4">
           <p className="text-sm uppercase tracking-[0.35em] text-teal-300/70">Your Stats</p>
           <h2 className="text-3xl font-semibold text-white">{user?.username ?? "Player"}</h2>
@@ -39,12 +39,12 @@ export function LeaderboardPage() {
             <div className="rounded-2xl border border-white/10 bg-white/6 p-4">
               <p className="text-sm text-slate-400">Wins / Losses / Draws</p>
               <p className="mt-2 text-2xl font-semibold text-white">
-                {stats?.wins ?? 0} / {stats?.losses ?? 0} / {stats?.draws ?? 0}
+                {isLoading ? "..." : `${stats?.wins ?? 0} / ${stats?.losses ?? 0} / ${stats?.draws ?? 0}`}
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/6 p-4">
               <p className="text-sm text-slate-400">Score</p>
-              <p className="mt-2 text-2xl font-semibold text-teal-300">{stats?.score ?? 0}</p>
+              <p className="mt-2 text-2xl font-semibold text-teal-300">{isLoading ? "..." : stats?.score ?? 0}</p>
             </div>
           </div>
         </GlassPanel>
@@ -52,4 +52,3 @@ export function LeaderboardPage() {
     </div>
   );
 }
-

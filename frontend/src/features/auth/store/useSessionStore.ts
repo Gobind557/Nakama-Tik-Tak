@@ -13,9 +13,11 @@ interface SessionStore {
   user: UserProfile | null;
   isBootstrapping: boolean;
   showUsernameModal: boolean;
+  authError: string | null;
   initialize: () => Promise<void>;
   submitNickname: (nickname: string) => Promise<void>;
   hideUsernameModal: () => void;
+  setSocket: (socket: Socket | null) => void;
 }
 
 export const useSessionStore = create<SessionStore>((set, get) => ({
@@ -24,32 +26,60 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   user: null,
   isBootstrapping: true,
   showUsernameModal: true,
+  authError: null,
   async initialize() {
     const storedUsername = nakamaService.getStoredUsername();
-    set({
-      isBootstrapping: false,
-      showUsernameModal: storedUsername.length === 0,
-    });
+    if (!storedUsername) {
+      set({
+        isBootstrapping: false,
+        showUsernameModal: true,
+      });
+      return;
+    }
+
+    try {
+      await get().submitNickname(storedUsername);
+    } catch {
+      set({
+        isBootstrapping: false,
+        showUsernameModal: true,
+        authError: "We couldn't restore your session. Please enter your nickname again.",
+      });
+    }
   },
   async submitNickname(nickname: string) {
-    set({ isBootstrapping: true });
-    const session = await nakamaService.authenticate(nickname);
-    const socket = await nakamaService.connectSocket(session);
+    const trimmedNickname = nickname.trim();
+    set({ isBootstrapping: true, authError: null });
 
-    set({
-      session,
-      socket,
-      user: {
-        userId: session.user_id ?? nickname,
-        username: nickname,
-      },
-      isBootstrapping: false,
-      showUsernameModal: false,
-    });
+    try {
+      const session = await nakamaService.authenticate(trimmedNickname);
+      const socket = await nakamaService.connectSocket(session, true);
+
+      set({
+        session,
+        socket,
+        user: {
+          userId: session.user_id ?? trimmedNickname,
+          username: trimmedNickname,
+        },
+        isBootstrapping: false,
+        showUsernameModal: false,
+      });
+    } catch (error) {
+      set({
+        isBootstrapping: false,
+        showUsernameModal: true,
+        authError: error instanceof Error ? error.message : "Unable to connect to the game server.",
+      });
+      throw error;
+    }
   },
   hideUsernameModal() {
     if (get().session) {
       set({ showUsernameModal: false });
     }
+  },
+  setSocket(socket) {
+    set({ socket });
   },
 }));

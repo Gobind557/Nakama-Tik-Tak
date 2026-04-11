@@ -20,9 +20,11 @@ export default function App() {
 
   useEffect(() => {
     if (session) {
-      attachSocketListeners();
+      const cleanup = attachSocketListeners();
       void refresh();
+      return cleanup;
     }
+    return undefined;
   }, [attachSocketListeners, refresh, session]);
 
   return (

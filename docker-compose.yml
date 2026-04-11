@@ -26,8 +26,8 @@ services:
       - /bin/sh
       - -ecx
       - >
-        /nakama/nakama migrate up --database.address postgres:localdb@postgres:5432/nakama &&
-        exec /nakama/nakama --config /nakama/data/local.yml --database.address postgres:localdb@postgres:5432/nakama
+        /nakama/nakama migrate up --database.address localdb:localdb@postgres:5432/nakama &&
+        exec /nakama/nakama --config /nakama/data/local.yml --database.address localdb:localdb@postgres:5432/nakama
     ports:
       - "7349:7349"
       - "7350:7350"
@@ -39,4 +39,3 @@ services:
 
 volumes:
   postgres_data:
-

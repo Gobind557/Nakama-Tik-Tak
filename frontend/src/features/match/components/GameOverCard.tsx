@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { GlassPanel } from "@shared/components/GlassPanel";
 
 interface GameOverCardProps {
@@ -12,7 +13,14 @@ export function GameOverCard({ title, points, onPlayAgain, onBackToLobby }: Game
     <GlassPanel className="space-y-6 text-center">
       <div>
         <p className="text-sm uppercase tracking-[0.35em] text-teal-300/70">Game Over</p>
-        <h3 className="mt-3 text-4xl font-semibold text-white">{title}</h3>
+        <motion.h3
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05, duration: 0.25 }}
+          className="mt-3 text-4xl font-semibold text-white"
+        >
+          {title}
+        </motion.h3>
         <p className="mt-3 text-xl text-teal-300">{points}</p>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
@@ -34,4 +42,3 @@ export function GameOverCard({ title, points, onPlayAgain, onBackToLobby }: Game
     </GlassPanel>
   );
 }
-

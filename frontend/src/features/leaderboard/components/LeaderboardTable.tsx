@@ -5,9 +5,10 @@ import type { LeaderboardRow } from "@shared/types/game";
 interface LeaderboardTableProps {
   rows: LeaderboardRow[];
   currentUserId?: string;
+  isLoading?: boolean;
 }
 
-export function LeaderboardTable({ rows, currentUserId }: LeaderboardTableProps) {
+export function LeaderboardTable({ rows, currentUserId, isLoading = false }: LeaderboardTableProps) {
   return (
     <GlassPanel className="overflow-hidden p-0">
       <div className="border-b border-white/10 px-6 py-5">
@@ -26,20 +27,32 @@ export function LeaderboardTable({ rows, currentUserId }: LeaderboardTableProps)
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {(isLoading ? Array.from({ length: 6 }, (_, index) => index) : rows).map((row) => (
               <tr
-                key={row.ownerId}
+                key={typeof row === "number" ? row : row.ownerId}
                 className={cx(
                   "border-t border-white/6 text-slate-200",
-                  row.ownerId === currentUserId && "bg-teal-300/10 text-white",
+                  typeof row !== "number" && row.ownerId === currentUserId && "bg-teal-300/10 text-white",
                 )}
               >
-                <td className="px-6 py-4">#{row.rank}</td>
-                <td className="px-6 py-4 font-medium">{row.username}</td>
-                <td className="px-6 py-4">{row.wins}</td>
-                <td className="px-6 py-4">{row.losses}</td>
-                <td className="px-6 py-4">{row.draws}</td>
-                <td className="px-6 py-4 text-teal-300">{row.score}</td>
+                {typeof row === "number" ? (
+                  <td colSpan={6} className="px-6 py-4">
+                    <div className="grid grid-cols-6 gap-4">
+                      {Array.from({ length: 6 }, (_, index) => (
+                        <div key={index} className="h-5 animate-pulse rounded-full bg-white/8" />
+                      ))}
+                    </div>
+                  </td>
+                ) : (
+                  <>
+                    <td className="px-6 py-4">#{row.rank}</td>
+                    <td className="px-6 py-4 font-medium">{row.username}</td>
+                    <td className="px-6 py-4">{row.wins}</td>
+                    <td className="px-6 py-4">{row.losses}</td>
+                    <td className="px-6 py-4">{row.draws}</td>
+                    <td className="px-6 py-4 text-teal-300">{row.score}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>

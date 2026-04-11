@@ -8,11 +8,22 @@
 :root {
   color-scheme: dark;
   font-family: var(--font-sans);
+  --app-bg: #060913;
+  --app-text: #e2e8f0;
+}
+
+html {
+  background: var(--app-bg);
 }
 
 body {
   margin: 0;
   min-width: 320px;
+  background:
+    radial-gradient(circle at top, rgba(34, 211, 238, 0.14), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(45, 212, 191, 0.1), transparent 24%),
+    var(--app-bg);
+  color: var(--app-text);
 }
 
 #root {
@@ -23,7 +34,15 @@ body {
   box-sizing: border-box;
 }
 
+*::selection {
+  background: rgba(45, 212, 191, 0.28);
+}
+
 button,
 input {
   font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
 }

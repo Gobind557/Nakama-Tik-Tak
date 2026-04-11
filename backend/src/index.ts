@@ -1,5 +1,9 @@
 import { GAME_CONFIG } from "@core/config";
-import { createMatchRpc, getLeaderboardRpc, getPlayerStatsRpc } from "@features/leaderboard/rpc";
+import {
+  createMatchRpc,
+  getLeaderboardRpc,
+  getPlayerStatsRpc,
+} from "@features/leaderboard/rpc";
 import { ensureLeaderboard } from "@features/leaderboard/service";
 import {
   matchInit,
@@ -24,13 +28,13 @@ export function InitModule(
   initializer.registerRpc("createMatch", createMatchRpc);
 
   initializer.registerMatch(GAME_CONFIG.matchName, {
-    matchInit,
-    matchJoinAttempt,
-    matchJoin,
-    matchLeave,
-    matchLoop,
-    matchSignal,
-    matchTerminate,
+    matchInit: matchInit,
+    matchJoinAttempt: matchJoinAttempt,
+    matchJoin: matchJoin,
+    matchLeave: matchLeave,
+    matchLoop: matchLoop,
+    matchSignal: matchSignal,
+    matchTerminate: matchTerminate,
   });
 
   logger.info("Tic-Tac-Toe module loaded.");

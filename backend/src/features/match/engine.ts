@@ -1,15 +1,11 @@
-import { GAME_CONFIG } from "@core/config";
 import type {
   CellValue,
-  MatchMessageEnvelope,
   MatchSnapshot,
   MovePayload,
   PlayerIdentity,
   PlayerSnapshot,
   ResultType,
 } from "@core/contracts";
-import { applyResultToStats } from "@features/stats/service";
-import { recordWin } from "@features/leaderboard/service";
 
 const WINNING_LINES = [
   [0, 1, 2],
@@ -20,7 +16,12 @@ const WINNING_LINES = [
   [2, 5, 8],
   [0, 4, 8],
   [2, 4, 6],
-];
+] as const;
+
+interface ProcessedRequestReceipt {
+  requestId: string;
+  appliedVersion: number;
+}
 
 export interface MatchState {
   matchId: string;
@@ -33,9 +34,13 @@ export interface MatchState {
   winningLine: number[] | null;
   resultType: ResultType | null;
   moveCount: number;
-  processedRequests: Record<string, string[]>;
-  lastError: string | null;
+  processedRequests: Record<string, ProcessedRequestReceipt[]>;
   version: number;
+}
+
+export interface MoveValidationResult {
+  ok: boolean;
+  reason?: string;
 }
 
 export function createInitialState(matchId: string): MatchState {
@@ -51,46 +56,15 @@ export function createInitialState(matchId: string): MatchState {
     resultType: null,
     moveCount: 0,
     processedRequests: {},
-    lastError: null,
     version: 0,
   };
-}
-
-export function assignPlayer(state: MatchState, presence: nkruntime.Presence) {
-  const taken = Object.values(state.players).map((player) => player?.userId);
-  const mark = taken.includes(presence.userId) || !state.players.X ? "X" : "O";
-
-  if (!state.players[mark]) {
-    state.players[mark] = {
-      userId: presence.userId,
-      sessionId: presence.sessionId,
-      username: presence.username,
-    };
-  }
-
-  state.presenceByUserId[presence.userId] = presence;
-}
-
-export function markDisconnected(state: MatchState, presences: nkruntime.Presence[]) {
-  for (const presence of presences) {
-    state.presenceByUserId[presence.userId] = null;
-  }
-}
-
-export function maybeStartGame(state: MatchState) {
-  if (state.players.X && state.players.O && state.status === "waiting") {
-    state.status = "playing";
-    state.currentTurn = "X";
-    state.lastError = null;
-    state.version += 1;
-  }
 }
 
 export function connectedPlayerCount(state: MatchState) {
   return Object.values(state.presenceByUserId).filter(Boolean).length;
 }
 
-function getPlayerMark(state: MatchState, userId: string) {
+export function getPlayerMark(state: MatchState, userId: string) {
   if (state.players.X?.userId === userId) {
     return "X";
   }
@@ -102,23 +76,103 @@ function getPlayerMark(state: MatchState, userId: string) {
   return null;
 }
 
-function hasProcessedRequest(state: MatchState, userId: string, requestId: string) {
-  return state.processedRequests[userId]?.includes(requestId) ?? false;
+export function hasProcessedRequest(state: MatchState, userId: string, requestId: string) {
+  return state.processedRequests[userId]?.some((entry) => entry.requestId === requestId) ?? false;
 }
 
-function rememberRequest(state: MatchState, userId: string, requestId: string) {
+export function rememberProcessedRequest(state: MatchState, userId: string, requestId: string) {
   const existing = state.processedRequests[userId] ?? [];
-  // Keep a small rolling window so duplicate client retries stay idempotent
-  // without letting the in-memory request history grow unbounded.
-  state.processedRequests[userId] = [...existing.slice(-9), requestId];
+  state.processedRequests[userId] = [
+    ...existing.slice(-11),
+    { requestId, appliedVersion: state.version },
+  ];
 }
 
-function findWinningLine(board: CellValue[]) {
+export function checkWinner(board: CellValue[]) {
   return WINNING_LINES.find(([a, b, c]) => board[a] && board[a] === board[b] && board[b] === board[c]) ?? null;
 }
 
+export function validateMove(
+  state: MatchState,
+  playerMark: "X" | "O",
+  request: MovePayload,
+): MoveValidationResult {
+  if (!request.requestId || typeof request.requestId !== "string") {
+    return { ok: false, reason: "Move is missing a valid request id." };
+  }
+
+  if (state.status !== "playing") {
+    return { ok: false, reason: "Match is not active." };
+  }
+
+  if (playerMark !== state.currentTurn) {
+    return { ok: false, reason: "It is not your turn." };
+  }
+
+  if (
+    request.expectedVersion !== undefined &&
+    (!Number.isInteger(request.expectedVersion) || request.expectedVersion !== state.version)
+  ) {
+    return { ok: false, reason: "Move was sent against stale state." };
+  }
+
+  if (!Number.isInteger(request.position) || request.position < 0 || request.position > 8) {
+    return { ok: false, reason: "Move is out of bounds." };
+  }
+
+  if (state.board[request.position]) {
+    return { ok: false, reason: "Cell is already occupied." };
+  }
+
+  return { ok: true };
+}
+
+export function applyMove(state: MatchState, playerMark: "X" | "O", position: number): MatchState {
+  const board = [...state.board];
+  board[position] = playerMark;
+
+  const winningLine = checkWinner(board);
+  const didFillBoard = board.every(Boolean);
+
+  if (winningLine) {
+    return {
+      ...state,
+      board,
+      moveCount: state.moveCount + 1,
+      status: "finished",
+      resultType: "win",
+      winner: playerMark,
+      winningLine: [...winningLine],
+      currentTurn: null,
+      version: state.version + 1,
+    };
+  }
+
+  if (didFillBoard) {
+    return {
+      ...state,
+      board,
+      moveCount: state.moveCount + 1,
+      status: "finished",
+      resultType: "draw",
+      winner: null,
+      winningLine: null,
+      currentTurn: null,
+      version: state.version + 1,
+    };
+  }
+
+  return {
+    ...state,
+    board,
+    moveCount: state.moveCount + 1,
+    currentTurn: playerMark === "X" ? "O" : "X",
+    version: state.version + 1,
+  };
+}
+
 function buildPlayers(state: MatchState): Partial<Record<"X" | "O", PlayerSnapshot>> {
-  const create = (mark: "X" | "O", player?: PlayerIdentity): PlayerSnapshot | undefined => {
+  const createPlayerSnapshot = (mark: "X" | "O", player?: PlayerIdentity): PlayerSnapshot | undefined => {
     if (!player) {
       return undefined;
     }
@@ -132,25 +186,8 @@ function buildPlayers(state: MatchState): Partial<Record<"X" | "O", PlayerSnapsh
   };
 
   return {
-    X: create("X", state.players.X),
-    O: create("O", state.players.O),
-  };
-}
-
-export function snapshotState(state: MatchState): MatchSnapshot {
-  return {
-    matchId: state.matchId,
-    board: [...state.board],
-    currentTurn: state.currentTurn,
-    status: state.status,
-    winner: state.winner,
-    winningLine: state.winningLine,
-    players: buildPlayers(state),
-    started: state.status !== "waiting",
-    moveCount: state.moveCount,
-    resultType: state.resultType,
-    message: deriveMessage(state),
-    version: state.version,
+    X: createPlayerSnapshot("X", state.players.X),
+    O: createPlayerSnapshot("O", state.players.O),
   };
 }
 
@@ -164,6 +201,10 @@ function deriveMessage(state: MatchState) {
       return "Match ended in a draw.";
     }
 
+    if (state.resultType === "forfeit" && state.winner) {
+      return `${state.winner} wins by forfeit.`;
+    }
+
     if (state.winner) {
       return `${state.winner} wins the match.`;
     }
@@ -172,114 +213,19 @@ function deriveMessage(state: MatchState) {
   return `${state.currentTurn ?? "X"} to move`;
 }
 
-function finishGame(state: MatchState, resultType: ResultType, winner: "X" | "O" | null, winningLine: number[] | null) {
-  state.status = "finished";
-  state.resultType = resultType;
-  state.winner = winner;
-  state.winningLine = winningLine;
-  state.currentTurn = null;
-  state.version += 1;
-}
-
-function applyMatchRewards(nk: nkruntime.Nakama, state: MatchState) {
-  const x = state.players.X;
-  const o = state.players.O;
-
-  if (!x || !o) {
-    return;
-  }
-
-  if (state.resultType === "draw") {
-    applyResultToStats(nk, x, "draw", GAME_CONFIG.score.draw);
-    applyResultToStats(nk, o, "draw", GAME_CONFIG.score.draw);
-    return;
-  }
-
-  if (!state.winner) {
-    return;
-  }
-
-  const winnerPlayer = state.winner === "X" ? x : o;
-  const loserPlayer = state.winner === "X" ? o : x;
-
-  const winnerStats = applyResultToStats(nk, winnerPlayer, "win", GAME_CONFIG.score.win);
-  applyResultToStats(nk, loserPlayer, "loss", GAME_CONFIG.score.loss);
-  recordWin(nk, winnerPlayer, winnerStats.score);
-}
-
-export function resolveForfeit(nk: nkruntime.Nakama, state: MatchState) {
-  if (state.status !== "playing") {
-    return;
-  }
-
-  const xConnected = Boolean(state.players.X && state.presenceByUserId[state.players.X.userId]);
-  const oConnected = Boolean(state.players.O && state.presenceByUserId[state.players.O.userId]);
-
-  if (xConnected === oConnected) {
-    return;
-  }
-
-  // A single disconnected player immediately forfeits, which keeps the match
-  // authoritative and removes any ambiguity for reconnect races.
-  finishGame(state, "forfeit", xConnected ? "X" : "O", null);
-  applyMatchRewards(nk, state);
-}
-
-export function handleMove(
-  nk: nkruntime.Nakama,
-  state: MatchState,
-  message: nkruntime.MatchMessage,
-): { accepted: boolean; reason?: string } {
-  if (message.opCode !== GAME_CONFIG.opCode.move) {
-    return { accepted: false, reason: "Unsupported op code." };
-  }
-
-  const envelope = JSON.parse(message.data) as MatchMessageEnvelope<MovePayload>;
-  const request = envelope.payload;
-  const playerMark = getPlayerMark(state, message.sender.userId);
-
-  if (!playerMark) {
-    return { accepted: false, reason: "Sender is not part of this match." };
-  }
-
-  if (hasProcessedRequest(state, message.sender.userId, request.requestId)) {
-    return { accepted: true };
-  }
-
-  if (state.status !== "playing") {
-    return { accepted: false, reason: "Match is not active." };
-  }
-
-  if (playerMark !== state.currentTurn) {
-    return { accepted: false, reason: "It is not your turn." };
-  }
-
-  if (!Number.isInteger(request.position) || request.position < 0 || request.position > 8) {
-    return { accepted: false, reason: "Move is out of bounds." };
-  }
-
-  if (state.board[request.position]) {
-    return { accepted: false, reason: "Cell is already occupied." };
-  }
-
-  state.board[request.position] = playerMark;
-  state.moveCount += 1;
-  rememberRequest(state, message.sender.userId, request.requestId);
-
-  const winningLine = findWinningLine(state.board);
-  if (winningLine) {
-    finishGame(state, "win", playerMark, winningLine);
-    applyMatchRewards(nk, state);
-    return { accepted: true };
-  }
-
-  if (state.board.every(Boolean)) {
-    finishGame(state, "draw", null, null);
-    applyMatchRewards(nk, state);
-    return { accepted: true };
-  }
-
-  state.currentTurn = playerMark === "X" ? "O" : "X";
-  state.version += 1;
-  return { accepted: true };
+export function snapshotState(state: MatchState): MatchSnapshot {
+  return {
+    matchId: state.matchId,
+    board: [...state.board],
+    currentTurn: state.currentTurn,
+    status: state.status,
+    winner: state.winner,
+    winningLine: state.winningLine ? [...state.winningLine] : null,
+    players: buildPlayers(state),
+    started: state.status !== "waiting",
+    moveCount: state.moveCount,
+    resultType: state.resultType,
+    message: deriveMessage(state),
+    version: state.version,
+  };
 }

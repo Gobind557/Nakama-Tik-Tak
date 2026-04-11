@@ -33,6 +33,14 @@ function restoreSession() {
   return Session.restore(token, refresh);
 }
 
+function parsePayload<T>(payload: unknown) {
+  if (payload === undefined) {
+    throw new Error("Server returned an empty payload.");
+  }
+
+  return (typeof payload === "string" ? JSON.parse(payload) : payload) as T;
+}
+
 export class NakamaService {
   private client = new Client(appEnv.serverKey, appEnv.host, appEnv.port, appEnv.useSSL);
   private socket: Socket | null = null;
@@ -56,7 +64,12 @@ export class NakamaService {
     return session;
   }
 
-  async connectSocket(session: Session) {
+  async connectSocket(session: Session, forceReconnect = false) {
+    if (forceReconnect && this.socket) {
+      this.socket.disconnect(false);
+      this.socket = null;
+    }
+
     if (this.socket) {
       return this.socket;
     }
@@ -67,13 +80,17 @@ export class NakamaService {
     return socket;
   }
 
+  async reconnectSocket(session: Session) {
+    return this.connectSocket(session, true);
+  }
+
   getSocket() {
     return this.socket;
   }
 
   async createAuthoritativeMatch(session: Session) {
     const response = await this.client.rpc(session, "createMatch", {});
-    return response.payload as { matchId: string };
+    return parsePayload<{ matchId: string }>(response.payload);
   }
 
   async autoMatch(session: Session) {
@@ -107,13 +124,13 @@ export class NakamaService {
     await this.socket?.leaveMatch(matchId);
   }
 
-  async sendMove(matchId: string, position: number) {
+  async sendMove(matchId: string, position: number, expectedVersion?: number) {
     await this.socket?.sendMatchState(
       matchId,
       2,
       JSON.stringify({
         type: "move",
-        payload: { requestId: crypto.randomUUID(), position },
+        payload: { requestId: crypto.randomUUID(), position, expectedVersion },
       }),
     );
   }
@@ -124,12 +141,12 @@ export class NakamaService {
 
   async getLeaderboard(session: Session, limit = 10) {
     const response = await this.client.rpc(session, "getLeaderboard", { limit });
-    return response.payload as { records: LeaderboardRow[] };
+    return parsePayload<{ records: LeaderboardRow[] }>(response.payload);
   }
 
   async getPlayerStats(session: Session) {
     const response = await this.client.rpc(session, "getPlayerStats", {});
-    return response.payload as PlayerStats;
+    return parsePayload<PlayerStats>(response.payload);
   }
 }
 

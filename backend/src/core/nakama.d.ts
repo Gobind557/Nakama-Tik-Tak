@@ -43,6 +43,7 @@ declare namespace nkruntime {
     value: unknown;
     permissionRead?: number;
     permissionWrite?: number;
+    version?: string;
   }
 
   interface StorageObject {
@@ -50,6 +51,7 @@ declare namespace nkruntime {
     key: string;
     userId: string;
     value: unknown;
+    version?: string;
   }
 
   interface LeaderboardRecord {

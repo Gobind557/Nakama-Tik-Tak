@@ -6,7 +6,7 @@ import { GlassPanel } from "@shared/components/GlassPanel";
 
 export function UsernameModal() {
   const [nickname, setNickname] = useState("");
-  const { showUsernameModal, submitNickname, hideUsernameModal, session, isBootstrapping } =
+  const { showUsernameModal, submitNickname, hideUsernameModal, session, isBootstrapping, authError } =
     useSessionStore();
 
   const disabled = nickname.trim().length === 0 || isBootstrapping;
@@ -46,6 +46,12 @@ export function UsernameModal() {
               />
             </label>
 
+            {authError ? (
+              <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+                {authError}
+              </div>
+            ) : null}
+
             <button
               type="button"
               disabled={disabled}
@@ -60,4 +66,3 @@ export function UsernameModal() {
     </AnimatePresence>
   );
 }
-
