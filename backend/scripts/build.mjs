@@ -21,4 +21,3 @@ var exports = module.exports;`,
 __nakama_global.InitModule = module.exports.InitModule;`,
   },
 });
-

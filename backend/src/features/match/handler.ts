@@ -12,7 +12,10 @@ import {
   type MatchState,
 } from "@features/match/service";
 
-function broadcastState(dispatcher: nkruntime.MatchDispatcher, state: MatchState) {
+function broadcastState(
+  dispatcher: nkruntime.MatchDispatcher,
+  state: MatchState,
+) {
   dispatcher.broadcastMessage(
     GAME_CONFIG.opCode.state,
     JSON.stringify(snapshotState(state)),
@@ -22,7 +25,9 @@ function broadcastState(dispatcher: nkruntime.MatchDispatcher, state: MatchState
   );
 }
 
-export function matchInit(ctx: nkruntime.MatchInitContext): nkruntime.MatchInitResult<MatchState> {
+export function matchInit(
+  ctx: nkruntime.MatchInitContext,
+): nkruntime.MatchInitResult<MatchState> {
   return initializeMatch(ctx.matchId);
 }
 
@@ -89,7 +94,11 @@ export function matchLoop(
   for (const message of messages) {
     const result = processMatchMessage(nk, nextState, message);
     if (!result.accepted && result.reason) {
-      logger.debug("Rejected move from %s: %s", message.sender.userId, result.reason);
+      logger.debug(
+        "Rejected move from %s: %s",
+        message.sender.userId,
+        result.reason,
+      );
     }
     nextState = result.state;
     shouldBroadcast = shouldBroadcast || result.broadcast;
