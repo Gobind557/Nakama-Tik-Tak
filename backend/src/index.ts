@@ -803,10 +803,6 @@ function matchLoopHook(
   state: MatchState,
   messages: nkruntime.MatchMessage[],
 ) {
-  if (connectedPlayerCount(state) === 0) {
-    return null;
-  }
-
   let shouldBroadcast = false;
   let nextState = state;
 
