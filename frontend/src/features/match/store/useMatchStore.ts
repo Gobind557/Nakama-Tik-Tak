@@ -136,21 +136,27 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
       throw new Error("Please set your nickname first.");
     }
 
-    set({ isJoining: true, error: null, pendingMovePosition: null });
+    set({ isJoining: true, error: null, pendingMovePosition: null, snapshot: null });
 
     try {
       let socket = sessionStore.socket;
+      let didCreateSocket = false;
       if (!socket) {
         socket = await nakamaService.connectSocket(sessionStore.session);
         sessionStore.setSocket(socket);
+        didCreateSocket = true;
+      }
+
+      if (didCreateSocket) {
+        get().attachSocketListeners();
       }
 
       const match = await nakamaService.joinMatch(matchId);
-      set({
+      set((state) => ({
         match,
-        snapshot: null,
+        snapshot: state.snapshot?.matchId === match.match_id ? state.snapshot : null,
         connectionState: "connected",
-      });
+      }));
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : "Unable to join that match.",

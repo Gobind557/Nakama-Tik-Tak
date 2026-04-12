@@ -10,7 +10,7 @@ import { useMatchStore } from "@features/match/store/useMatchStore";
 import { AppShell } from "@shared/components/AppShell";
 
 export default function App() {
-  const { initialize, session } = useSessionStore();
+  const { initialize, session, socket } = useSessionStore();
   const { attachSocketListeners } = useMatchStore();
   const { refresh } = useLeaderboardStore();
 
@@ -19,13 +19,13 @@ export default function App() {
   }, [initialize]);
 
   useEffect(() => {
-    if (session) {
+    if (session && socket) {
       const cleanup = attachSocketListeners();
       void refresh();
       return cleanup;
     }
     return undefined;
-  }, [attachSocketListeners, refresh, session]);
+  }, [attachSocketListeners, refresh, session, socket]);
 
   return (
     <AppShell>

@@ -25,13 +25,13 @@ function broadcastState(
   );
 }
 
-export function matchInit(
+export const matchInit: nkruntime.MatchInitFunction<MatchState> = function (
   ctx: nkruntime.MatchInitContext,
 ): nkruntime.MatchInitResult<MatchState> {
   return initializeMatch(ctx.matchId);
-}
+};
 
-export function matchJoinAttempt(
+export const matchJoinAttempt: nkruntime.MatchJoinAttemptFunction<MatchState> = function (
   _ctx: nkruntime.MatchJoinAttemptContext,
   _logger: nkruntime.Logger,
   _nk: nkruntime.Nakama,
@@ -42,9 +42,9 @@ export function matchJoinAttempt(
 ) {
   const decision = canJoinMatch(state, presence);
   return { state, ...decision };
-}
+};
 
-export function matchJoin(
+export const matchJoin: nkruntime.MatchJoinFunction<MatchState> = function (
   _ctx: nkruntime.MatchJoinContext,
   _logger: nkruntime.Logger,
   _nk: nkruntime.Nakama,
@@ -57,9 +57,9 @@ export function matchJoin(
   dispatcher.matchLabelUpdate(buildMatchLabel(state));
   broadcastState(dispatcher, state);
   return { state };
-}
+};
 
-export function matchLeave(
+export const matchLeave: nkruntime.MatchLeaveFunction<MatchState> = function (
   _ctx: nkruntime.MatchLeaveContext,
   _logger: nkruntime.Logger,
   nk: nkruntime.Nakama,
@@ -73,9 +73,9 @@ export function matchLeave(
   dispatcher.matchLabelUpdate(buildMatchLabel(nextState));
   broadcastState(dispatcher, nextState);
   return { state: nextState };
-}
+};
 
-export function matchLoop(
+export const matchLoop: nkruntime.MatchLoopFunction<MatchState> = function (
   _ctx: nkruntime.MatchLoopContext,
   logger: nkruntime.Logger,
   nk: nkruntime.Nakama,
@@ -95,9 +95,10 @@ export function matchLoop(
     const result = processMatchMessage(nk, nextState, message);
     if (!result.accepted && result.reason) {
       logger.debug(
-        "Rejected move from %s: %s",
-        message.sender.userId,
+        "Rejected move. reason=%s opCode=%s raw=%s",
         result.reason,
+        String((message as unknown as { opCode?: number; op_code?: number }).opCode ?? (message as unknown as { opCode?: number; op_code?: number }).op_code),
+        String((message as unknown as { data?: unknown }).data),
       );
     }
     nextState = result.state;
@@ -110,9 +111,9 @@ export function matchLoop(
   }
 
   return { state: nextState };
-}
+};
 
-export function matchTerminate(
+export const matchTerminate: nkruntime.MatchTerminateFunction<MatchState> = function (
   _ctx: nkruntime.MatchTerminateContext,
   _logger: nkruntime.Logger,
   _nk: nkruntime.Nakama,
@@ -122,9 +123,9 @@ export function matchTerminate(
 ) {
   broadcastState(dispatcher, state);
   return { state: null };
-}
+};
 
-export function matchSignal(
+export const matchSignal: nkruntime.MatchSignalFunction<MatchState> = function (
   _ctx: nkruntime.MatchSignalContext,
   _logger: nkruntime.Logger,
   _nk: nkruntime.Nakama,
@@ -134,4 +135,4 @@ export function matchSignal(
   data: unknown,
 ) {
   return { state, data };
-}
+};

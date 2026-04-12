@@ -23,6 +23,29 @@ interface MessageResult {
   reason?: string;
 }
 
+function normalizeIncomingData(data: unknown) {
+  if (typeof data === "string") {
+    return data;
+  }
+
+  if (data && typeof data === "object" && "buffer" in data) {
+    try {
+      return String(data);
+    } catch {
+      return "";
+    }
+  }
+
+  return "";
+}
+
+function getSenderUserId(message: nkruntime.MatchMessage) {
+  const sender = (message as unknown as { sender?: nkruntime.Presence; presence?: nkruntime.Presence }).sender
+    ?? (message as unknown as { sender?: nkruntime.Presence; presence?: nkruntime.Presence }).presence;
+
+  return sender?.userId ?? "";
+}
+
 export function buildMatchLabel(state: MatchState) {
   const isOpen = state.status === "waiting" && connectedPlayerCount(state) < 2;
   return JSON.stringify({
@@ -160,7 +183,7 @@ export function resolveForfeit(nk: nkruntime.Nakama, state: MatchState) {
 
 function parseMoveRequest(message: nkruntime.MatchMessage): MovePayload | null {
   try {
-    const envelope = JSON.parse(message.data) as MatchMessageEnvelope<MovePayload>;
+    const envelope = JSON.parse(normalizeIncomingData(message.data)) as MatchMessageEnvelope<MovePayload>;
 
     if (envelope.type !== "move" || !envelope.payload) {
       return null;
@@ -187,12 +210,13 @@ export function processMatchMessage(
     return { state, accepted: false, broadcast: true, reason: "Malformed move payload." };
   }
 
-  const playerMark = getPlayerMark(state, message.sender.userId);
+  const senderUserId = getSenderUserId(message);
+  const playerMark = getPlayerMark(state, senderUserId);
   if (!playerMark) {
     return { state, accepted: false, broadcast: true, reason: "Sender is not part of this match." };
   }
 
-  if (hasProcessedRequest(state, message.sender.userId, request.requestId)) {
+  if (hasProcessedRequest(state, senderUserId, request.requestId)) {
     return { state, accepted: true, broadcast: false };
   }
 
@@ -202,7 +226,7 @@ export function processMatchMessage(
   }
 
   const nextState = applyMove(state, playerMark, request.position);
-  rememberProcessedRequest(nextState, message.sender.userId, request.requestId);
+  rememberProcessedRequest(nextState, senderUserId, request.requestId);
 
   if (nextState.status === "finished") {
     finalizeFinishedMatch(nk, nextState);
