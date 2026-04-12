@@ -14,4 +14,4 @@ FROM heroiclabs/nakama:3.22.0
 COPY backend/render.yml /nakama/data/render.yml
 COPY --from=builder /app/backend/build /nakama/data/modules/build
 
-CMD ["/bin/sh", "-ec", "/nakama/nakama migrate up --database.address \"$DATABASE_ADDRESS\" && exec /nakama/nakama --config /nakama/data/render.yml --database.address \"$DATABASE_ADDRESS\" --socket.port ${PORT:-10000}"]
+CMD ["/bin/sh", "-ec", "DATABASE_ADDRESS=\"${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}\" && /nakama/nakama migrate up --database.address \"$DATABASE_ADDRESS\" && exec /nakama/nakama --config /nakama/data/render.yml --database.address \"$DATABASE_ADDRESS\" --socket.port ${PORT:-10000}"]

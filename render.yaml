@@ -10,8 +10,26 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-      - key: DATABASE_ADDRESS
-        sync: false
+      - key: DB_HOST
+        fromDatabase:
+          name: lila-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: lila-postgres
+          property: port
+      - key: DB_USER
+        fromDatabase:
+          name: lila-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: lila-postgres
+          property: password
+      - key: DB_NAME
+        fromDatabase:
+          name: lila-postgres
+          property: database
 
 databases:
   - name: lila-postgres
