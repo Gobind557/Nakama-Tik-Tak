@@ -1,0 +1,7 @@
+.git
+.gitignore
+frontend/node_modules
+frontend/dist
+backend/node_modules
+backend/build
+README.md

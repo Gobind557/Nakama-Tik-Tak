@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: lila-nakama
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_ADDRESS
+        sync: false
+
+databases:
+  - name: lila-postgres
+    plan: free
+    region: oregon

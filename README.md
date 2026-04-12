@@ -1,145 +1,125 @@
-# ⚡ Multiplayer Tic-Tac-Toe (Server-Authoritative with Nakama)
+# 🎮 Multiplayer Tic-Tac-Toe (Server-Authoritative with Nakama)
 
-A production-ready, realtime multiplayer Tic-Tac-Toe game built with a **server-authoritative architecture** using Nakama.
+A realtime multiplayer Tic-Tac-Toe system built using **Nakama, PostgreSQL, React, and TypeScript**, designed with a **server-authoritative architecture** to guarantee consistency, prevent cheating, and handle race conditions reliably.
 
-This project demonstrates how to design and implement a **cheat-proof, low-latency multiplayer system** with clean architecture, realtime synchronization, and a modern product-grade UI.
+> The client never owns state — it only expresses intent. The server is the single source of truth.
 
 ---
 
-## ✨ Highlights
+## 🚀 Why This Project Stands Out
 
-- 🎮 Server-authoritative gameplay (no client-side trust)
-- ⚡ Realtime multiplayer via WebSockets (no polling)
-- 🧠 Strict validation & anti-cheat logic on server
-- 🔁 Reconnect & idempotent request handling
-- 🏆 Leaderboard with persistent player stats
-- 🎨 Modern UI (dark + glassmorphism + motion)
-- 🐳 Docker-based Nakama + PostgreSQL setup
+Most multiplayer demos stop at “it works locally.”
+
+This system is designed like a **real production multiplayer backend**:
+
+* **Server-authoritative match engine** (no client trust)
+* **Deterministic state synchronization**
+* **Idempotent move processing**
+* **Versioned state to prevent race conditions**
+* **Separation of concerns (engine, service, handler)**
+* **Resilient against duplicate, stale, and invalid moves**
+
+---
+
+## ⚡ Core Features
+
+* Real-time multiplayer via WebSockets
+* Quick Match, Create Match, Join via Match ID
+* Server-validated move execution
+* Snapshot-based state synchronization
+* Versioning to prevent stale updates
+* Leaderboard + persistent player stats
+* Win / Draw / Forfeit handling
+* Smooth, animated frontend experience
 
 ---
 
 ## 🧠 Architecture Overview
 
-Client (React)
-↓ (WebSocket)
-Nakama Server
-├── Match Handler (authoritative game engine)
-├── RPCs (leaderboard, stats)
-└── Storage (persistent player data)
-
-
-### Key Principle
-
-> The client sends **intent**, the server decides **truth**.
-
----
-
-## 🔥 Core Concepts
-
-### 1. Server Authoritative Model
-
-- Clients send moves → server validates  
-- Server updates state → broadcasts snapshot  
-- UI renders server state only  
-
-✔ Prevents cheating  
-✔ Ensures consistency  
-✔ Handles race conditions  
-
----
-
-### 2. Real-time Flow
-
-1. Player sends move  
-2. Server validates (turn, cell, game state)  
-3. Game state updated  
-4. Broadcast to all players  
-
----
-
-### 3. Idempotency (Important)
-
-Duplicate requests are handled using `requestId`:
-
-```ts
-if (processedRequests.has(requestId)) return;
+```text
+React Client
+   ↓
+Nakama Gateway (WebSocket + RPC)
+   ↓
+Authoritative Match Handler
+   ↓
+Game Engine (Pure Logic)
+   ↓
+PostgreSQL (Persistence)
 ```
 
-This ensures:
-- No duplicate move processing  
-- Safe retries in unstable network conditions  
-- Deterministic game state  
+### Key Principles
+
+* **Client sends intent → Server validates → Server updates → Broadcast state**
+* **No optimistic state mutation without server confirmation**
+* **Every state update is versioned and authoritative**
 
 ---
 
-### 4. Disconnect Handling
+## 🏗️ Tech Stack
 
-- Player disconnect → opponent wins (forfeit)  
-- Prevents matches from getting stuck  
-- Maintains competitive integrity  
+### Frontend
 
----
+* React + TypeScript
+* Vite
+* Zustand (state management)
+* Tailwind CSS
+* Framer Motion
+* Nakama JS SDK
 
-## 🏆 Leaderboard & Stats
+### Backend
 
-### Leaderboard
-
-- ID: `tic_tac_toe_leaderboard`  
-- Win: +200  
-- Draw: +50  
-- Loss: +0  
-
-### Player Stats (Stored in Nakama)
-
-- Wins  
-- Losses  
-- Draws  
-- Score  
-- UpdatedAt  
+* Nakama (JavaScript runtime)
+* TypeScript
+* PostgreSQL
+* Docker Compose
 
 ---
 
-## 🎨 UI Design
+## 📁 Project Structure
 
-- 🌑 Dark theme (deep slate background)  
-- ✨ Neon teal/cyan accents  
-- 🧊 Glassmorphism cards  
-- 🎞 Smooth animations (Framer Motion)  
-
----
-
-## 🧱 Project Structure
-
-```
+```text
 frontend/
   src/
     app/
     features/
       auth/
+      leaderboard/
       lobby/
       match/
-      leaderboard/
     shared/
 
 backend/
   src/
-    core/
+    core/        # game engine (pure logic)
     features/
-      match/
+      match/     # orchestration
       leaderboard/
       stats/
+  scripts/
 ```
-
-Feature-based architecture ensures:
-- Scalability  
-- Separation of concerns  
-- Maintainability  
 
 ---
 
-## 🚀 Getting Started
+## ⚙️ Local Setup
 
-### 1. Install dependencies
+### Prerequisites
+
+* Node.js 18+
+* Docker Desktop
+
+---
+
+### 1. Clone
+
+```bash
+git clone 
+cd lila
+```
+
+---
+
+### 2. Install Dependencies
 
 ```bash
 cd backend && npm install
@@ -148,7 +128,7 @@ cd ../frontend && npm install
 
 ---
 
-### 2. Setup environment
+### 3. Configure Environment
 
 Create `frontend/.env`:
 
@@ -157,11 +137,12 @@ VITE_NAKAMA_HOST=127.0.0.1
 VITE_NAKAMA_PORT=7350
 VITE_NAKAMA_SERVER_KEY=defaultkey
 VITE_NAKAMA_USE_SSL=false
+VITE_MATCH_NAME=tic_tac_toe
 ```
 
 ---
 
-### 3. Build backend
+### 4. Build Backend Runtime
 
 ```bash
 cd backend
@@ -170,82 +151,180 @@ npm run build
 
 ---
 
-### 4. Start services
+### 5. Start Backend Services
 
 ```bash
-docker compose up
+docker compose up --build
 ```
+
+Services:
+
+* PostgreSQL → `5432`
+* Nakama API → `7349`
+* WebSocket → `7350`
+* Console → `7351`
 
 ---
 
-### 5. Run frontend
+### 6. Start Frontend
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-Open: http://localhost:5173
+Open → http://localhost:5173
 
 ---
 
-## 🧪 Verification
+## 🔁 Realtime Protocol
 
-```bash
-cd backend && npm run typecheck
-cd frontend && npm run lint
+### Outgoing Move
+
+```json
+{
+  "type": "move",
+  "payload": {
+    "requestId": "uuid",
+    "position": 4,
+    "expectedVersion": 3
+  }
+}
+```
+
+### Incoming Snapshot
+
+```json
+{
+  "board": ["X", null, "O", ...],
+  "currentTurn": "X",
+  "status": "playing",
+  "version": 3
+}
 ```
 
 ---
 
-## ⚙️ Tech Stack
+## 🛡️ Server Validation Guarantees
 
-### Frontend
-- React + TypeScript  
-- Zustand  
-- Tailwind CSS  
-- Framer Motion  
+Every move is checked for:
 
-### Backend
-- Nakama (TypeScript runtime)  
-- PostgreSQL  
+* Valid request ID (idempotency)
+* Correct turn
+* Matching version (anti-stale)
+* Valid board position
+* Empty cell
+* Active match state
 
----
-
-## 🧠 Design Decisions
-
-### Why server-authoritative?
-
-To eliminate:
-- Client-side cheating  
-- Desync issues  
-- Race conditions  
+Invalid moves are safely rejected without mutating state.
 
 ---
 
-### Why WebSockets?
+## 🧩 Key Design Decisions
 
-- Low latency  
-- Real-time synchronization  
-- No polling overhead  
+### 1. Server-Authoritative Model
 
----
-
-### Why feature-based architecture?
-
-- Modular design  
-- Scalable structure  
-- Easier maintenance  
+* Prevents cheating
+* Eliminates desync
+* Handles concurrency safely
 
 ---
 
-## 🚧 Future Improvements
+### 2. Versioned State
 
-- Spectator mode  
-- Reconnect grace period  
-- Match history  
-- Tournament system  
-- End-to-end multiplayer testing  
+Each snapshot includes a `version`:
 
+* Rejects stale moves
+* Guarantees ordering
+* Enables deterministic updates
+
+---
+
+### 3. Idempotency
+
+* Each move carries a `requestId`
+* Duplicate packets are ignored safely
+
+---
+
+### 4. Separation of Concerns
+
+* **engine.ts** → pure game rules
+* **service.ts** → orchestration
+* **handler.ts** → lifecycle
+
+This keeps logic testable and scalable.
+
+---
+
+## 📡 RPC Endpoints
+
+### `createMatch`
+
+```json
+{ "matchId": "..." }
+```
+
+---
+
+### `getLeaderboard`
+
+```json
+{
+  "records": [
+    {
+      "rank": 1,
+      "username": "player",
+      "score": 800
+    }
+  ]
+}
+```
+
+---
+
+### `getPlayerStats`
+
+```json
+{
+  "wins": 4,
+  "losses": 1,
+  "draws": 0
+}
+```
+
+---
+
+## 🧪 Testing Multiplayer
+
+1. Run backend + frontend
+2. Open two browser sessions
+3. Join same match
+4. Verify:
+
+   * moves sync instantly
+   * turn switching is correct
+   * duplicate clicks don’t duplicate moves
+   * win/draw detection works
+   * leaderboard updates
+
+
+
+
+## ⚠️ Limitations
+
+* No automated E2E tests yet
+* Render free tier may sleep
+* Reconnect handling can be improved
+
+---
+
+## 🔮 Future Improvements
+
+* Spectator mode
+* Match history
+* Reconnection recovery
+* E2E multiplayer tests
+* Infrastructure automation
 
 
