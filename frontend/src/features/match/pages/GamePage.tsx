@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSessionStore } from "@features/auth/store/useSessionStore";
+import { useLeaderboardStore } from "@features/leaderboard/store/useLeaderboardStore";
 import { MatchmakingCard } from "@features/lobby/components/MatchmakingCard";
 import { GameBoard } from "@features/match/components/GameBoard";
 import { GameOverCard } from "@features/match/components/GameOverCard";
@@ -8,16 +9,11 @@ import { useMatchStore } from "@features/match/store/useMatchStore";
 import { GlassPanel } from "@shared/components/GlassPanel";
 import { cx } from "@shared/utils/cx";
 
-const SCORE_TEXT: Record<string, string> = {
-  win: "+200 points",
-  draw: "+50 points",
-  forfeit: "+200 points",
-};
-
 export function GamePage() {
   const navigate = useNavigate();
   const { matchId = "" } = useParams();
   const user = useSessionStore((state) => state.user);
+  const refreshLeaderboard = useLeaderboardStore((state) => state.refresh);
   const match = useMatchStore((state) => state.match);
   const snapshot = useMatchStore((state) => state.snapshot);
   const error = useMatchStore((state) => state.error);
@@ -67,7 +63,26 @@ export function GamePage() {
     return snapshot.winner === playerMark ? "You Win" : "You Lose";
   }, [playerMark, snapshot]);
 
+  const resultPoints = useMemo(() => {
+    if (!snapshot || !playerMark || snapshot.status !== "finished") {
+      return "";
+    }
+
+    if (snapshot.resultType === "draw") {
+      return "+50 points";
+    }
+
+    return snapshot.winner === playerMark ? "+200 points" : "+0 points";
+  }, [playerMark, snapshot]);
+
+  useEffect(() => {
+    if (snapshot?.status === "finished") {
+      void refreshLeaderboard();
+    }
+  }, [refreshLeaderboard, snapshot?.status]);
+
   async function handlePlayAgain() {
+    await refreshLeaderboard();
     const nextMatchId = await autoMatch();
     await joinMatchById(nextMatchId);
     navigate(`/game/${nextMatchId}`);
@@ -75,6 +90,7 @@ export function GamePage() {
 
   async function handleLeave() {
     await leaveCurrentMatch();
+    await refreshLeaderboard();
     navigate("/");
   }
 
@@ -219,7 +235,7 @@ export function GamePage() {
         {snapshot.status === "finished" && (
           <GameOverCard
             title={resultTitle}
-            points={SCORE_TEXT[snapshot.resultType ?? "draw"]}
+            points={resultPoints}
             onPlayAgain={() => void handlePlayAgain()}
             onBackToLobby={() => void handleLeave()}
           />
