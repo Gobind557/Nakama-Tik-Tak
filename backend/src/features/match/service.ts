@@ -28,9 +28,19 @@ function normalizeIncomingData(data: unknown) {
     return data;
   }
 
-  if (data && typeof data === "object" && "buffer" in data) {
+  if (data instanceof ArrayBuffer) {
     try {
-      return String(data);
+      return new TextDecoder().decode(new Uint8Array(data));
+    } catch {
+      return "";
+    }
+  }
+
+  if (ArrayBuffer.isView(data)) {
+    try {
+      return new TextDecoder().decode(
+        new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+      );
     } catch {
       return "";
     }

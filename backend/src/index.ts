@@ -476,14 +476,51 @@ function snapshotState(state: MatchState): MatchSnapshot {
   };
 }
 
+function bytesToString(bytes: Uint8Array) {
+  let result = "";
+
+  for (let index = 0; index < bytes.length; index += 1) {
+    result += String.fromCharCode(bytes[index]);
+  }
+
+  return result;
+}
+
 function normalizeIncomingData(data: unknown) {
   if (typeof data === "string") {
     return data;
   }
 
-  if (data && typeof data === "object" && "buffer" in data) {
+  if (Object.prototype.toString.call(data) === "[object ArrayBuffer]") {
     try {
-      return String(data);
+      return bytesToString(new Uint8Array(data as ArrayBuffer));
+    } catch {
+      return "";
+    }
+  }
+
+  if (ArrayBuffer.isView(data)) {
+    try {
+      return bytesToString(
+        new Uint8Array(
+          data.buffer,
+          data.byteOffset,
+          data.byteLength,
+        ),
+      );
+    } catch {
+      return "";
+    }
+  }
+
+  if (
+    data
+    && typeof data === "object"
+    && "byteLength" in data
+    && typeof (data as { byteLength?: unknown }).byteLength === "number"
+  ) {
+    try {
+      return bytesToString(new Uint8Array(data as ArrayBufferLike));
     } catch {
       return "";
     }
@@ -737,7 +774,7 @@ function matchJoinHook(
 
 function matchLeaveHook(
   _ctx: nkruntime.MatchLeaveContext,
-  _logger: nkruntime.Logger,
+  logger: nkruntime.Logger,
   nk: nkruntime.Nakama,
   dispatcher: nkruntime.MatchDispatcher,
   _tick: number,
@@ -746,8 +783,14 @@ function matchLeaveHook(
 ) {
   registerDisconnectedPlayers(state, presences);
   const nextState = resolveForfeit(nk, state);
-  dispatcher.matchLabelUpdate(buildMatchLabel(nextState));
-  broadcastState(dispatcher, nextState);
+
+  try {
+    dispatcher.matchLabelUpdate(buildMatchLabel(nextState));
+    broadcastState(dispatcher, nextState);
+  } catch (error) {
+    logger.error("Failed to broadcast leave update: %s", String(error));
+  }
+
   return { state: nextState };
 }
 
@@ -761,7 +804,7 @@ function matchLoopHook(
   messages: nkruntime.MatchMessage[],
 ) {
   if (connectedPlayerCount(state) === 0) {
-    return { state: null };
+    return null;
   }
 
   let shouldBroadcast = false;
@@ -770,12 +813,22 @@ function matchLoopHook(
   for (const message of messages) {
     const result = processMatchMessage(nk, nextState, message);
     if (!result.accepted && result.reason) {
-      logger.debug(
-        "Rejected move. reason=%s opCode=%s raw=%s",
+      logger.info(
+        "Rejected move. reason=%s opCode=%s sender=%s",
         result.reason,
         String((message as unknown as { opCode?: number; op_code?: number }).opCode ?? (message as unknown as { opCode?: number; op_code?: number }).op_code),
-        String((message as unknown as { data?: unknown }).data),
+        String(
+          (
+            (message as unknown as { sender?: { userId?: string; user_id?: string } }).sender?.userId
+            ?? (message as unknown as { sender?: { userId?: string; user_id?: string } }).sender?.user_id
+            ?? (message as unknown as { presence?: { userId?: string; user_id?: string } }).presence?.userId
+            ?? (message as unknown as { presence?: { userId?: string; user_id?: string } }).presence?.user_id
+            ?? ""
+          ),
+        ),
       );
+    } else if (result.accepted && result.broadcast) {
+      logger.info("Accepted move. version=%s board=%s", String(result.state.version), JSON.stringify(result.state.board));
     }
     nextState = result.state;
     shouldBroadcast = shouldBroadcast || result.broadcast;
@@ -791,14 +844,19 @@ function matchLoopHook(
 
 function matchTerminateHook(
   _ctx: nkruntime.MatchTerminateContext,
-  _logger: nkruntime.Logger,
+  logger: nkruntime.Logger,
   _nk: nkruntime.Nakama,
   dispatcher: nkruntime.MatchDispatcher,
   _tick: number,
   state: MatchState,
 ) {
-  broadcastState(dispatcher, state);
-  return { state: null };
+  try {
+    broadcastState(dispatcher, state);
+  } catch (error) {
+    logger.error("Failed to broadcast terminate update: %s", String(error));
+  }
+
+  return null;
 }
 
 function matchSignalHook(

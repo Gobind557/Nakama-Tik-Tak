@@ -204,12 +204,28 @@ export const useMatchStore = create<MatchStore>((set, get) => ({
     }
   },
   hydrateSnapshot(snapshot) {
-    set({
-      snapshot,
-      isJoining: false,
-      pendingMovePosition: null,
-      connectionState: "connected",
-      error: null,
+    set((state) => {
+      const currentSnapshot = state.snapshot;
+      const isDifferentMatch = currentSnapshot && currentSnapshot.matchId !== snapshot.matchId;
+      const isOlderSnapshot =
+        currentSnapshot &&
+        currentSnapshot.matchId === snapshot.matchId &&
+        snapshot.version < currentSnapshot.version;
+
+      if (isDifferentMatch || isOlderSnapshot) {
+        return {
+          isJoining: false,
+          connectionState: "connected" as const,
+        };
+      }
+
+      return {
+        snapshot,
+        isJoining: false,
+        pendingMovePosition: null,
+        connectionState: "connected" as const,
+        error: null,
+      };
     });
   },
   async reconnectToMatch() {

@@ -124,13 +124,13 @@ export class NakamaService {
     await this.socket?.leaveMatch(matchId);
   }
 
-  async sendMove(matchId: string, position: number, _expectedVersion?: number) {
+  async sendMove(matchId: string, position: number, expectedVersion?: number) {
     await this.socket?.sendMatchState(
       matchId,
       2,
       JSON.stringify({
         type: "move",
-        payload: { requestId: crypto.randomUUID(), position },
+        payload: { requestId: crypto.randomUUID(), position, expectedVersion },
       }),
     );
   }
